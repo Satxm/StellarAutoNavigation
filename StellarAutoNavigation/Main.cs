@@ -8,7 +8,7 @@ using HarmonyLib;
 
 namespace AutoNavigate
 {
-    [BepInPlugin(__GUID__, __NAME__, "1.0.12")]
+    [BepInPlugin(__GUID__, __NAME__, "1.0.13")]
     public class AutoNavigate : BaseUnityPlugin
     {
         public const string __NAME__ = "StellarAutoNavigation";
@@ -43,7 +43,7 @@ namespace AutoNavigate
 
                     int indicatorAstroId = GameMain.mainPlayer.navigation.indicatorAstroId;
                     int indicatorEnemyId = GameMain.mainPlayer.navigation.indicatorEnemyId;
-                    int indicatorMsgId = GameMain.mainPlayer.navigation.indicatorMsgId;
+                    int indicatorDoodadObjId = GameMain.mainPlayer.navigation.indicatorDoodadObjId;
                     if (indicatorAstroId != 0)
                     {
                         if (indicatorAstroId > 1000000)
@@ -67,9 +67,9 @@ namespace AutoNavigate
                     {
                         s_NavigateInstance.target.SetTarget(GameMain.spaceSector, indicatorEnemyId);
                     }
-                    if (indicatorMsgId != 0)
+                    if (indicatorDoodadObjId != 0)
                     {
-                        s_NavigateInstance.target.SetTarget(GameMain.gameScenario.cosmicMessageManager.messages[indicatorMsgId]);
+                        s_NavigateInstance.target.SetTarget(GameMain.gameScenario.doodadManager.doodadObjPool[indicatorDoodadObjId]);
                     }
 
                     s_NavigateInstance.ToggleNavigate(player);
@@ -462,13 +462,13 @@ namespace AutoNavigate
             /// </summary>
             private static void Prefix(UISpaceGuideEntry __instance)
             {
-                if (__instance.guideType == ESpaceGuideType.Planet)
-                {
-                    s_NavigateInstance.target.SetTarget(GameMain.galaxy.PlanetById(__instance.objId));
-                }
-                else if (__instance.guideType == ESpaceGuideType.Star)
+                if (__instance.guideType == ESpaceGuideType.Star)
                 {
                     s_NavigateInstance.target.SetTarget(GameMain.galaxy.StarById(__instance.objId));
+                }
+                else if (__instance.guideType == ESpaceGuideType.Planet)
+                {
+                    s_NavigateInstance.target.SetTarget(GameMain.galaxy.PlanetById(__instance.objId));
                 }
                 else if (__instance.guideType == ESpaceGuideType.DFHive)
                 {
@@ -476,7 +476,7 @@ namespace AutoNavigate
                 }
                 else if (__instance.guideType == ESpaceGuideType.CosmicMessage || __instance.guideType == ESpaceGuideType.DFCommunicator)
                 {
-                    s_NavigateInstance.target.SetTarget(GameMain.gameScenario.cosmicMessageManager.messages[__instance.objId]);
+                    s_NavigateInstance.target.SetTarget(GameMain.gameScenario.doodadManager.doodadObjPool[__instance.objId]);
                 }
             }
         }
@@ -509,33 +509,48 @@ namespace AutoNavigate
                 if (!Input.GetKeyDown(KeyCode.LeftControl))
                     return;
 
+                if (__instance.mouseHoverPlanet != null && __instance.mouseHoverPlanet.planet != null)
+                {
+                    __instance.focusPlanet = __instance.mouseHoverPlanet;
+                    __instance.focusStar = null;
+                    __instance.focusHive = null;
+                    __instance.focusDoodad = null;
+                    __instance.OnCursorFunction3Click(0);
+
+                    //s_NavigateInstance.target.SetTarget(__instance.mouseHoverPlanet.planet);
+                    return;
+                }
+
                 if (__instance.mouseHoverStar != null && __instance.mouseHoverStar.star != null)
                 {
-                    __instance.focusStar = __instance.mouseHoverStar;
                     __instance.focusPlanet = null;
+                    __instance.focusStar = __instance.mouseHoverStar;
                     __instance.focusHive = null;
+                    __instance.focusDoodad = null;
                     __instance.OnCursorFunction3Click(0);
 
                     //s_NavigateInstance.target.SetTarget(__instance.mouseHoverStar.star);
                     return;
                 }
 
-                if (__instance.mouseHoverPlanet != null && __instance.mouseHoverPlanet.planet != null)
+                if (__instance.mouseHoverHive != null && __instance.mouseHoverHive.hive != null)
                 {
+                    __instance.focusPlanet = null;
                     __instance.focusStar = null;
-                    __instance.focusPlanet = __instance.mouseHoverPlanet;
-                    __instance.focusHive = null;
+                    __instance.focusHive = __instance.mouseHoverHive;
+                    __instance.focusDoodad = null;
                     __instance.OnCursorFunction3Click(0);
 
                     //s_NavigateInstance.target.SetTarget(__instance.mouseHoverPlanet.planet);
                     return;
                 }
                 
-                if (__instance.mouseHoverHive != null && __instance.mouseHoverHive.hive != null)
+                if (__instance.mouseHoverDoodad != null && __instance.mouseHoverDoodad.doodad != null)
                 {
-                    __instance.focusStar = null;
                     __instance.focusPlanet = null;
-                    __instance.focusHive = __instance.mouseHoverHive;
+                    __instance.focusStar = null;
+                    __instance.focusHive = null;
+                    __instance.focusDoodad = __instance.mouseHoverDoodad;
                     __instance.OnCursorFunction3Click(0);
 
                     //s_NavigateInstance.target.SetTarget(__instance.mouseHoverPlanet.planet);
@@ -550,24 +565,6 @@ namespace AutoNavigate
         /// --------------------------
         /// 自动导航时鼠标单击目标即可切换导航目标
         /// --------------------------
-        [HarmonyPatch(typeof(UIStarmap), "OnStarClick")]
-        private class UIStarmap_OnStarClick
-        {
-            private static void Prefix(UIStarmap __instance, ref UIStarmapStar star)
-            {
-                if (!s_NavigateInstance.enable)
-                    return;
-
-                if (star == null || star.star == null)
-                    return;
-
-                s_NavigateInstance.target.SetTarget(star.star);
-
-                __instance.focusStar = star;
-                __instance.OnCursorFunction3Click(0);
-            }
-        }
-
         [HarmonyPatch(typeof(UIStarmap), "OnPlanetClick")]
         private class UIStarmap_OnPlanetClick
         {
@@ -586,6 +583,24 @@ namespace AutoNavigate
             }
         }
 
+        [HarmonyPatch(typeof(UIStarmap), "OnStarClick")]
+        private class UIStarmap_OnStarClick
+        {
+            private static void Prefix(UIStarmap __instance, ref UIStarmapStar star)
+            {
+                if (!s_NavigateInstance.enable)
+                    return;
+
+                if (star == null || star.star == null)
+                    return;
+
+                s_NavigateInstance.target.SetTarget(star.star);
+
+                __instance.focusStar = star;
+                __instance.OnCursorFunction3Click(0);
+            }
+        }
+
         [HarmonyPatch(typeof(UIStarmap), "OnHiveClick")]
         private class UIStarmap_OnHiveClick
         {
@@ -600,6 +615,24 @@ namespace AutoNavigate
                 s_NavigateInstance.target.SetTarget(hive.hive);
 
                 __instance.focusHive = hive;
+                __instance.OnCursorFunction3Click(0);
+            }
+        }
+
+        [HarmonyPatch(typeof(UIStarmap), "OnDoodadClick")]
+        private class UIStarmap_OnHiveClick
+        {
+            private static void Prefix(UIStarmap __instance, ref UIStarmapDoodad doodad)
+            {
+                if (!s_NavigateInstance.enable)
+                    return;
+
+                if (doodad == null || doodad.doodad == null)
+                    return;
+
+                s_NavigateInstance.target.SetTarget(doodad.doodad);
+
+                __instance.focusDoodad = doodad;
                 __instance.OnCursorFunction3Click(0);
             }
         }

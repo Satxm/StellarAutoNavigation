@@ -23,13 +23,14 @@ namespace AutoNavigate
             private StarData m_StarData = null;
             private EnemyDFHiveSystem m_EnemyDFHiveSystem = null;
             private SpaceSector m_SpaceSector = null;
-            private CosmicMessageData m_CosmicMessageData = null;
+            private DoodadData m_DoodadData = null;
             private int enemyId = 0;
 
             private EnemyData m_Enemy
             {
-                get { 
-                    if(m_SpaceSector == null || !TargetSanity)
+                get
+                {
+                    if (m_SpaceSector == null || !TargetSanity)
                     {
                         return new EnemyData
                         {
@@ -45,7 +46,7 @@ namespace AutoNavigate
                 m_StarData = null;
                 m_PlanetData = null;
                 m_EnemyDFHiveSystem = null;
-                m_CosmicMessageData = null;
+                m_DoodadData = null;
                 m_SpaceSector = null;
                 enemyId = 0;
                 isSet = false;
@@ -67,7 +68,7 @@ namespace AutoNavigate
                     if (m_StarData != null) return true;
                     if (m_PlanetData != null) return true;
                     if (m_EnemyDFHiveSystem != null) return true;
-                    if (m_CosmicMessageData != null) return true;
+                    if (m_DoodadData != null) return true;
                     if (m_SpaceSector != null && enemyId > 0 && enemyId < m_SpaceSector.enemyPool.Length)
                     {
                         if (m_SpaceSector.enemyPool[enemyId].id == 0 || m_SpaceSector.enemyPool[enemyId].dfTinderId == 0)
@@ -107,10 +108,10 @@ namespace AutoNavigate
                 FinishSetTarget();
             }
 
-            public void SetTarget(CosmicMessageData message)
+            public void SetTarget(DoodadData doodad)
             {
                 Reset();
-                m_CosmicMessageData = message;
+                m_DoodadData = doodad;
                 FinishSetTarget();
             }
 
@@ -128,13 +129,25 @@ namespace AutoNavigate
                 {
                     return "Dark Fog Hive";
                 }
-                else if (m_CosmicMessageData != null)
+                else if (m_DoodadData != null)
                 {
-                    if (m_CosmicMessageData.protoId > CosmicMessageProto.maxProtoId)
+                    if (m_DoodadData.cosmicMsgProtoId > 0)
+                    {
+                        return "Cosmic Message";
+                    }
+                    else if (m_DoodadData.protoId == 5)
                     {
                         return "Dark Fog Communicator";
                     }
-                    return "Cosmic Message";
+                    else if (GameMain.gameScenario.doodadManager.IsDoodadFounded(m_DoodadData.doodadId))
+                    {
+                        DoodadProto doodadProto = LDB.doodads.Select(m_DoodadData.protoId);
+                        return ((doodadProto != null) ? doodadProto.name : "?");
+                    }
+                    else
+                    {
+                        return "?";
+                    }
                 }
                 else if (isTinderValid)
                 {
@@ -153,7 +166,7 @@ namespace AutoNavigate
 
             public EnemyDFHiveSystem TargetHive => m_EnemyDFHiveSystem;
 
-            public CosmicMessageData TargetMessage => m_CosmicMessageData;
+            public DoodadData TargetMessage => m_DoodadData;
 
             public static bool IsFocusingNormalized(VectorLF3 dirL, VectorLF3 dirR)
             {
@@ -177,9 +190,9 @@ namespace AutoNavigate
                         int index = m_EnemyDFHiveSystem.hiveAstroId;
                         return m_EnemyDFHiveSystem.sector.astros[index - 1000000].uPos;
                     }
-                    else if (m_CosmicMessageData != null)
+                    else if (m_DoodadData != null)
                     {
-                        return m_CosmicMessageData.uPosition;
+                        return m_DoodadData.uPosition;
                     }
                     else if (isTinderValid && m_Enemy.positionIsValid)
                     {
@@ -209,7 +222,7 @@ namespace AutoNavigate
                     {
                         return TargetHive.starData;
                     }
-                    else if (m_CosmicMessageData != null)
+                    else if (m_DoodadData != null)
                     {
                         return TargetMessage.nearStar;
                     }
@@ -243,7 +256,7 @@ namespace AutoNavigate
             {
                 get
                 {
-                    if(m_StarData != null)
+                    if (m_StarData != null)
                     {
                         return m_StarData.physicsRadius;
                     }
@@ -251,11 +264,11 @@ namespace AutoNavigate
                     {
                         return m_PlanetData.realRadius;
                     }
-                    else if(m_EnemyDFHiveSystem != null)
+                    else if (m_EnemyDFHiveSystem != null)
                     {
                         return 0.5 * AU;
                     }
-                    else if(m_CosmicMessageData != null)
+                    else if (m_DoodadData != null)
                     {
                         return 0.2 * AU;
                     }
@@ -263,7 +276,7 @@ namespace AutoNavigate
                     {
                         return 0;
                     }
-                    else 
+                    else
                     {
                         ModDebug.Error("Get Radius while no target!!!");
                         return 0;
@@ -278,7 +291,7 @@ namespace AutoNavigate
             /// </summary>
             public bool IsCloseToTarget(Player player)
             {
-                float lambda = player.warping && m_EnemyDFHiveSystem != null? 3 : 1;
+                float lambda = player.warping && m_EnemyDFHiveSystem != null ? 3 : 1;
                 return GetDistance(player) <= (Radius + 0.01 * AU) * lambda;
             }
         }
@@ -372,9 +385,9 @@ namespace AutoNavigate
         public void ToggleNavigate(Player player)
         {
 #if DEBUG
-                ModDebug.Log(string.Format("isEnable: {0}", enable));
-                ModDebug.Log(string.Format("isSet: {0}", target.isSet));
-                ModDebug.Log(string.Format("DetermineArrive: {0}", DetermineArrive(player)));
+            ModDebug.Log(string.Format("isEnable: {0}", enable));
+            ModDebug.Log(string.Format("isSet: {0}", target.isSet));
+            ModDebug.Log(string.Format("DetermineArrive: {0}", DetermineArrive(player)));
 #endif
             // In navigation or wrong target or close to the target, stop navigation
             if (enable || !target.isSet || DetermineArrive(player))
@@ -643,7 +656,7 @@ namespace AutoNavigate
             player = __instance.player;
 
             // Check if the target exists
-            if(!target.TargetSanity)
+            if (!target.TargetSanity)
             {
                 Arrive("Target Destroyed");
                 return;
@@ -781,8 +794,7 @@ namespace AutoNavigate
 
                 if (!HasWarper(__instance))
                     return false;
-                
-                
+
                 if (self.CanWrapNavigate(__instance))
                     return true;
 
